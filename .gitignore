@@ -1,0 +1,15 @@
+# el zip generado se publica en las releases, no se versiona
+dist/
+
+node_modules/
+npm-debug.log*
+
+# basura de sistema
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# ficheros locales de Claude Code (los compartidos sí van al repo)
+.claude/settings.local.json
