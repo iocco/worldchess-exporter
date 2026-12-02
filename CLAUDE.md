@@ -1,104 +1,116 @@
 # WorldChess PGN Exporter
 
-Extensión de Chrome que exporta a un único `.pgn` todas las partidas de un perfil de `worldchess.com`. Versión actual: **1.6.0**.
+A Chrome extension that exports every game of a `worldchess.com` profile into a single `.pgn`. Current version: **1.7.0**.
 
-Herramienta de uso personal: exporta las partidas del propio usuario desde su sesión del navegador. No tiene relación con WorldChess.
+A personal tool: it exports the user's own games from their own browser session. Not affiliated with WorldChess.
 
-## Cómo funciona, de arriba abajo
+## How it works, top to bottom
 
-1. El usuario abre `https://worldchess.com/profile/<id>/games` con su sesión y pulsa el botón del popup.
-2. `popup.js` inyecta `content.js` en la pestaña activa (`chrome.scripting`) y le manda `WC_START_EXPORT`.
-3. `content.js` hace dos fases:
-   - **Recolección**: scroll automático del listado acumulando ids de partida.
-   - **Descarga**: por cada id, pega a la API de WorldChess y arma el PGN.
-4. `content.js` va mandando mensajes al popup (`chrome.runtime.sendMessage`) y al terminar manda el PGN completo.
-5. `popup.js` dispara la descarga de un solo fichero `.pgn`.
+1. The user opens `https://worldchess.com/profile/<id>/games` signed in and presses the popup's button.
+2. `popup.js` injects `content.js` into the active tab (`chrome.scripting`) and sends it `WC_START_EXPORT`.
+3. `content.js` runs two phases:
+   - **Collection**: automatic scrolling of the list, accumulating game ids.
+   - **Download**: for each id, hit the WorldChess API and build the PGN.
+4. `content.js` keeps messaging the popup (`chrome.runtime.sendMessage`) and sends the whole PGN when done.
+5. `popup.js` triggers the download of a single `.pgn` file.
 
-### Mensajes entre content y popup
+### Messages between content and popup
 
-Del popup al content: `WC_START_EXPORT`, `WC_CANCEL_EXPORT`. Del content al popup: `WC_LOG`, `WC_FOUND_GAMES`, `WC_PROGRESS`, `WC_DONE`, `WC_NO_GAMES`, `WC_ERROR`, `WC_CANCELLED`.
+Popup to content: `WC_START_EXPORT`, `WC_CANCEL_EXPORT`. Content to popup: `WC_LOG`, `WC_FOUND_GAMES`, `WC_PROGRESS`, `WC_DONE`, `WC_NO_GAMES`, `WC_ERROR`, `WC_CANCELLED`.
 
-El popup es la única interfaz: no hay service worker con estado. Si el popup se cierra a media exportación se pierden los mensajes, pero el `content.js` sigue corriendo en la página.
+The popup is the only interface: there is no service worker holding state. If the popup is closed mid-export its messages are lost, but `content.js` keeps running in the page.
 
-**`content.js` se protege de la doble inyección** con `window.__wcExporterInjected`: cada vez que se pulsa el botón, `popup.js` vuelve a inyectar el fichero, y sin esa guarda se registraría otro `onMessage` por cada pulsación — un `WC_START_EXPORT` dispararía varias exportaciones en paralelo sobre la misma página. Por eso los listeners se registran una sola vez y el estado (`cancelRequested`) se reinicia al recibir el mensaje de arranque, no al inyectar.
+**`content.js` guards against double injection** with `window.__wcExporterInjected`: every button press re-injects the file, and without that guard each press would register another `onMessage` listener — one `WC_START_EXPORT` would then fire several exports in parallel over the same page. So the listeners are registered once and the state (`cancelRequested`) is reset when the start message arrives, not when the file is injected.
 
-## Decisiones de diseño y por qué
+## Per-machine configuration
 
-Casi todas vienen de un fallo concreto. Conviene no deshacerlas sin entender el caso que las motivó.
+`src/config.js` holds `window.WC_PROFILE_ID`, written by `setup.sh` (which lives at the repository root and is copied into the zip by `scripts/package.sh`, right next to `config.js`, so it can be run straight from an unzipped release). The copy committed here must stay empty, and `scripts/validate.mjs` fails if a value is committed: a profile id in the repository would publish whose profile it is, and would override the id on every machine that pulls.
 
-**El listado está virtualizado: los ids se acumulan en un `Set`.** El sitio solo mantiene en el DOM las tarjetas visibles y desmonta las que salen de pantalla. La primera versión reemplazaba el arreglo de ids en cada vuelta de scroll, así que el contador subía y bajaba (15 → 16 → 15) y se exportaban 15 partidas de cientos. Hay que acumular la unión de todo lo visto y parar cuando dejan de aparecer ids **nuevos**, no cuando el DOM deja de crecer.
+The configured id is not decoration: `popup.js` disables the button while it is empty, and refuses to export when the open tab's profile id is a different one. That is what keeps somebody else's profile from being exported just because it is the open tab — the one real safeguard behind the README's "not meant for scraping other people's profiles". Do not weaken it into a warning.
 
-**El scroll va acotado al contenedor del listado, no a la ventana.** El listado tiene su propio contenedor con scroll (`ProfileGamesListItems-…`), así que `window.scrollTo` no disparaba la carga del siguiente lote. `findGamesListContainer()` lo localiza y `getScrollableContainers()` saca los contenedores con scroll propio de dentro. Acotarlo al listado también evita arrastrar carruseles de "partidas recomendadas" ajenas al perfil. Se dispara además un evento `scroll` manual, por si el sitio escucha eventos en vez de leer `scrollTop`.
+## Design decisions and why
 
-**Los datos salen de la API, no del HTML.** `https://api.worldchess.com/api/online/gaming/{board_id}/`. El PGN se arma a mano desde `moves[].san`, numerando cada vez que `is_white_move` es verdadero. Raspar el HTML de cada partida era frágil y el sitio tiene detección de bots.
+Nearly all of them come from a concrete failure. Do not undo one without understanding the case that caused it.
 
-**El `board_id` tiene plan B.** Primero se prueba el id que viene en el enlace `/game/{id}` directo contra la API; si falla, se carga el HTML de esa página y se busca el `board_id` real embebido.
+**The list is virtualised: ids accumulate in a `Set`.** The site only keeps the visible cards in the DOM and unmounts the ones that scroll out. The first version replaced the id array on every scroll round, so the counter went up and down (15 -> 16 -> 15) and 15 games out of hundreds got exported. The union of everything seen has to be accumulated, and scrolling must stop when no **new** ids show up, not when the DOM stops growing.
 
-**El resultado se infiere.** De `game_end_reason` más los `ms_left` de cada jugador (para las ganadas por tiempo), con un mapeo numérico de respaldo. Es la parte más frágil: las partidas por abandono pueden quedar mal. Si aparece un caso que no calza, hay que verlo con el JSON de esa partida concreta.
+**Scrolling is scoped to the list's container, not the window.** The list has its own scrolling container (`ProfileGamesListItems-...`), so `window.scrollTo` never triggered the next batch. `findGamesListContainer()` locates it and `getScrollableContainers()` picks up the containers with their own scroll inside it. Scoping to the list also avoids dragging in "recommended games" carousels that have nothing to do with the profile. A manual `scroll` event is dispatched as well, in case the site listens for events instead of reading `scrollTop`.
 
-**La descarga va en paralelo, con el orden preservado.** `DOWNLOAD_CONCURRENCY = 6`. Los resultados se escriben en `pgns[idx]`, no con `push`, para que el orden del fichero final sea el de recolección y no el de llegada. Un perfil de ~1954 partidas pasó de 15-20 minutos a 3-5.
+**The data comes from the API, not the HTML.** `https://api.worldchess.com/api/online/gaming/{board_id}/`. The PGN is built by hand from `moves[].san`, numbering each time `is_white_move` is true. Scraping each game's HTML was fragile and the site has bot detection.
 
-**Hay tres topes de seguridad** en la fase de scroll: `maxIterations = 700` (a ~8 partidas nuevas por vuelta, llegar a ~2000 pide unas 250 vueltas), `requiredStableRounds = 8` vueltas seguidas sin ids nuevos para dar por terminado, y `SAFETY_CAP = 3000` partidas. Entre vueltas se espera 900 ms. El `SAFETY_CAP` estuvo en 400 y cortaba perfiles reales antes de terminar: si se vuelve a tocar, que sea hacia arriba.
+**The `board_id` has a fallback.** The id from the `/game/{id}` link is tried against the API first; if that fails, the page's HTML is fetched and the real `board_id` is pulled out of it.
 
-**El log está graduado.** El detalle de tarjetas (rival, apertura, fecha) solo en las primeras 15 vueltas, para poder comprobar a ojo que son partidas reales y distintas; el resumen en las primeras 30 vueltas y después cada 3. Con miles de partidas, loguear todo hacía el popup lento.
+**The result is inferred.** From `game_end_reason` plus each player's `ms_left` (for games won on time), with a numeric mapping as backup. This is the most fragile part: games lost by abandonment may come out wrong. If a case does not fit, look at that game's JSON.
 
-**Se puede cancelar** en cualquiera de las dos fases (`cancelRequested`), y lo que se lleve recolectado se informa.
+**Downloads run in parallel, with the order preserved.** `DOWNLOAD_CONCURRENCY = 6`. Results are written to `pgns[idx]`, not pushed, so the final file keeps collection order rather than arrival order. A profile with ~1954 games went from 15-20 minutes to 3-5.
 
-## Invariantes
+**There are three safety limits** in the scroll phase: `maxIterations = 700` (at ~8 new games per round, reaching ~2000 takes about 250 rounds), `requiredStableRounds = 8` rounds in a row without new ids before calling it done, and `SAFETY_CAP = 3000` games. Rounds are 900 ms apart. `SAFETY_CAP` used to be 400 and cut real profiles short: if it is touched again, make it larger.
 
-- El orden del PGN final es el de recolección. No cambiar `pgns[idx]` por `push`.
-- Los ids se acumulan, nunca se reemplazan.
-- Nada de peticiones fuera de `worldchess.com` y `api.worldchess.com`.
-- Sin telemetría, sin servidores propios, sin dependencias externas ni código remoto: Manifest V3 lo prohíbe y además no hace falta.
-- Si se sube `DOWNLOAD_CONCURRENCY`, vigilar los 429 en el log. Ante 429, bajar a 3-4 antes que meter reintentos.
+**Logging is graded.** Card details (opponent, opening, date) only for the first 15 rounds, so a human can eyeball that these are real, distinct games; the summary for the first 30 rounds and every 3 rounds after that. With thousands of games, logging everything made the popup slow.
 
-## Estructura
+**It can be cancelled** in either phase (`cancelRequested`), and whatever was collected is reported.
+
+## Invariants
+
+- The final PGN keeps collection order. Do not swap `pgns[idx]` for `push`.
+- Ids accumulate, they are never replaced.
+- No requests outside `worldchess.com` and `api.worldchess.com`.
+- `src/config.js` is committed empty. The profile id is per machine.
+- The export is refused for any profile other than the configured one.
+- No telemetry, no servers of our own, no external dependencies and no remote code: Manifest V3 forbids it and it is not needed anyway.
+- If `DOWNLOAD_CONCURRENCY` goes up, watch for `429` in the log. On a 429, drop to 3-4 before adding retries.
+
+## Layout
 
 ```
-src/                 la extensión tal cual se carga en Chrome
-  manifest.json      MV3. Permisos: activeTab, scripting, downloads
+src/                 the extension, exactly as Chrome loads it
+  manifest.json      MV3. Permissions: activeTab, scripting, downloads
                      Hosts: worldchess.com, api.worldchess.com
-  popup.html         interfaz: botón, barra de progreso, área de log
-  popup.js           orquesta, muestra progreso y ETA, dispara la descarga
-  content.js         scroll, recolección de ids, API y armado del PGN
+  popup.html         interface: button, progress bar, log area
+  config.js          window.WC_PROFILE_ID, written by setup.sh (empty in git)
+  popup.js           orchestrates, shows progress and ETA, starts the download
+  content.js         scrolling, id collection, API and PGN assembly
+setup.sh             writes the profile id into config.js; ships inside the zip
 scripts/
-  validar.mjs        validación del manifest y sintaxis; lo mismo que corre CI
-  empaquetar.sh      genera dist/worldchess-exporter-vX.Y.Z.zip
+  validate.mjs       manifest, referenced files, committed id, syntax; what CI runs
+  package.sh         builds dist/worldchess-exporter-vX.Y.Z.zip (src/ + setup.sh)
+  release-notes.mjs  pulls one version's section out of CHANGELOG.md
 .github/workflows/
-  validacion.yml     en cada push y PR
-  release.yml        al empujar una etiqueta vX.Y.Z: crea la release con el zip
+  validate.yml       on every push and PR
+  release.yml        on a vX.Y.Z tag, or from the Actions tab: publishes the release
 ```
 
-No hay paso de compilación ni `node_modules`. JavaScript plano que el navegador carga tal cual.
+No build step and no `node_modules`. Plain JavaScript, loaded as is by the browser.
 
-## Comprobar un cambio
+## Checking a change
 
 ```bash
-node scripts/validar.mjs      # manifest, ficheros referenciados, sintaxis, CHANGELOG
-bash scripts/empaquetar.sh    # el zip que se instala
+node scripts/validate.mjs   # manifest, referenced files, committed id, syntax, changelog
+bash scripts/package.sh     # the zip that gets installed
 ```
 
-No hay pruebas automáticas de verdad, y no las habrá fácilmente: lo que importa depende del DOM y de la API de un sitio con sesión y detección de bots. Así que **todo cambio se prueba a mano** en un perfil real y se pide al usuario el log del popup. Al pedirlo, pedir siempre: en qué número se estanca, cuántas vueltas alcanzó, y si el `scrollTop` avanzaba.
+There are no real automated tests and there won't be easily: what matters depends on the DOM and the API of a site that needs a session and has bot detection. So **every change is tested by hand** against a real profile, and the popup log is what to ask the user for. When asking, always ask for: the number it stalls at, how many rounds it got through, and whether `scrollTop` was moving.
 
-## Al cambiar algo
+## When changing something
 
-1. **Subir la versión en `src/manifest.json`** en cada entrega. Es un pedido explícito del usuario: cada versión nueva lleva número nuevo, para no perderse entre recargas de la extensión.
-2. Anotarlo en `CHANGELOG.md` bajo ese número, diciendo **qué fallo arregla**, no solo qué cambió.
-3. `node scripts/validar.mjs` antes de dar nada por bueno.
-4. Si el cambio toca el scroll, la API o el armado del PGN, actualizar la sección de decisiones de este fichero.
+1. **Bump the version in `src/manifest.json`** with every delivery. This is an explicit request from the user: each new version gets a new number, so reloads of the extension don't get confusing.
+2. Write it down in `CHANGELOG.md` under that number, saying **which failure it fixes**, not just what changed.
+3. Run `node scripts/validate.mjs` before calling anything done.
+4. If the change touches scrolling, the API or PGN assembly, update the decisions section of this file.
 
-Las versiones son `MAJOR.MINOR.PATCH`: `PATCH` para arreglos, `MINOR` para comportamiento nuevo, `MAJOR` si cambia cómo se usa.
+Versions are `MAJOR.MINOR.PATCH`: `PATCH` for fixes, `MINOR` for new behaviour, `MAJOR` if the way it is used changes.
 
-## Convenciones
+## Conventions
 
-- Identificadores, comentarios, interfaz y mensajes de commit **en español**.
-- Los comentarios del código explican **por qué**, no qué. Si algo está así por un fallo, el fallo va en el comentario.
-- Commits en imperativo y concretos: `arregla el conteo de ids con la lista virtualizada`, no `fix bug`.
-- Rama `main` protegida en lo posible: los cambios entran por PR. El `CHANGELOG` se actualiza en el mismo PR que el cambio.
-- El `README.md` es para quien llega al repo; este fichero es para quien lo modifica. No duplicar uno en el otro.
+- **Everything around the code in English**: this file, `README.md`, `CHANGELOG.md`, issue and PR templates, script comments and output, workflow names, commit messages.
+- **The extension's own interface stays in Spanish** (`popup.html`, the strings in `popup.js`, the log lines in `content.js`). It is the user's tool, in the user's language; translating it would change strings they already know, with nothing gained.
+- Code comments explain **why**, not what. If something is the way it is because of a failure, the failure goes in the comment.
+- Commits in the imperative and concrete: `fix the id count on the virtualised list`, not `fix bug`.
+- `main` protected where possible: changes land through a PR. The changelog is updated in the same PR as the change.
+- `README.md` is for whoever arrives at the repository; this file is for whoever modifies it. Do not duplicate one in the other.
 
-## Contexto del usuario
+## User context
 
-Perfil de WorldChess: `492644` (~1954 partidas, mayoría bullet de 1 minuto). El PGN exportado se usa para preparación de aperturas y análisis de rivales, así que importa que no falten partidas y que los resultados sean correctos: una partida perdida en la exportación es un hueco en el análisis.
+The user's profile has roughly 1954 games, mostly 1-minute bullet. The exported PGN feeds opening preparation and opponent analysis, so missing games and wrong results matter: a game lost in the export is a hole in the analysis. Never put the user's own profile id in anything committed — that is what `setup.sh` and `config.js` are for.
 
-Hay un segundo plugin, para Chessable, en `iocco/chessable-chrome-exporter`, y la herramienta de preparación en `iocco/chess-prep-tool` (que consume los PGN que exporta esto). Ninguno de los dos tiene relación con el código de este repo.
+There is a second extension, for Chessable, in `iocco/chessable-chrome-exporter`, and the preparation tool in `iocco/chess-prep-tool` (which consumes the PGNs this one exports). Neither shares any code with this repository.

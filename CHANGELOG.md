@@ -1,31 +1,40 @@
-# Historial de cambios
+# Changelog
 
-Las versiones de la 1.0.0 a la 1.6.0 se desarrollaron antes de pasar el proyecto a este repo; lo anotado aquí viene de ese historial, y el número exacto de alguna de las primeras puede no cuadrar. Desde la 1.6.0 en adelante se anota aquí en el mismo cambio.
+Versions 1.0.0 through 1.6.0 were developed before the project moved into this repository; what is recorded here comes from that history, and the exact number of some of the early ones may not be right. From 1.7.0 onwards each change is written down here as it is made.
+
+## 1.7.0
+
+The profile id is configured per machine, and nothing else gets exported.
+
+- `src/config.js` + `setup.sh` (shipped inside the zip): the id goes in by running `./setup.sh 123456` after unzipping, instead of living in the source. The repository copy stays empty and `scripts/validate.mjs` fails if a value is committed, so nobody's profile id ends up published.
+- Until it is configured, the popup's button is disabled and says what to run. Exporting is refused when the open tab belongs to a different profile: previously the only thing stopping somebody else's profile from being exported was that it was not the tab you had open.
+- The downloaded file is named after the configured profile, not after the URL that happened to be open.
+- Everything around the code is in English now (README, this file, templates, script output, workflow names). The extension's interface stays in Spanish.
 
 ## 1.6.0
 
-Ajustes para el volumen real de un perfil grande (~1954 partidas).
+Adjustments for the real size of a large profile (~1954 games).
 
-- El tope de vueltas de scroll sube de 250 a 700. A unas 8 partidas nuevas por vuelta, llegar a 2000 pide más de 250 vueltas, y el tope anterior cortaba justo antes de terminar.
-- La descarga pasa a **6 partidas en paralelo** en vez de una por una con pausa: de unos 15-20 minutos a 3-5.
-- El orden del PGN final se mantiene por el de recolección, escribiendo en `pgns[idx]` en vez de con `push`, porque las descargas ya no llegan en orden.
-- Log más liviano: el detalle de tarjetas solo en las primeras 15 vueltas, y el resumen cada 3 vueltas pasadas las 30 primeras. Con miles de líneas el popup se volvía lento.
+- The scroll round limit goes from 250 to 700. At about 8 new games per round, reaching 2000 takes more than 250 rounds, and the old limit cut out just before finishing.
+- Downloads move to **6 games in parallel** instead of one at a time with a pause: from 15-20 minutes to 3-5.
+- The final PGN keeps collection order by writing to `pgns[idx]` instead of pushing, since downloads no longer arrive in order.
+- Lighter log: card details only for the first 15 rounds, and the summary every 3 rounds after the first 30. With thousands of lines the popup got slow.
 
 ## 1.5.0
 
-- El tope de seguridad sube de 400 a 3000 partidas. El de 400 era un número inventado y estaba cortando perfiles reales antes de acabar.
-- Estimación de tiempo restante durante la descarga, para que no parezca colgado.
+- The safety limit goes from 400 to 3000 games. 400 was a made-up number and it was cutting real profiles short.
+- An estimate of the time left during the download, so it does not look stuck.
 
 ## 1.4.0
 
-- Log por cada vuelta de scroll, con cuántas partidas nuevas trajo, el total acumulado, cuántas hay en el DOM en ese instante y el `scrollTop`/`scrollHeight` del contenedor. Sin esto no había manera de distinguir "se quedó pegado" de "sigue avanzando lento".
-- Muestra el texto de hasta dos tarjetas nuevas por vuelta (rival, apertura, fecha), para comprobar a ojo que son partidas reales y distintas.
-- El área de log del popup se agranda para aguantar el volumen.
+- A log line for every scroll round, with how many new games it brought, the running total, how many are in the DOM at that moment, and the container's `scrollTop`/`scrollHeight`. Without this there was no way to tell "it is stuck" from "it is still going, slowly".
+- Shows the text of up to two new cards per round (opponent, opening, date), so a human can eyeball that these are real, distinct games.
+- The popup's log area grows to cope with the volume.
 
-## 1.0.0 – 1.3.0
+## 1.0.0 - 1.3.0
 
-- Primera versión: popup con un botón, scroll de la ventana y búsqueda de PGN en el HTML de cada partida.
-- Se cambia el HTML por la **API** (`api.worldchess.com/api/online/gaming/{board_id}/`): el PGN se arma desde `moves[].san` y el resultado se infiere de `game_end_reason` y de los `ms_left`. Se añade plan B para el `board_id`: si el id del enlace no sirve, se busca el real en el HTML de la partida.
-- El scroll pasa de la ventana al **contenedor propio del listado**, que es el que dispara la carga del siguiente lote, y se acota al listado del perfil para no arrastrar carruseles ajenos.
-- **Los ids se acumulan en un `Set`.** La lista está virtualizada y el DOM desmonta las tarjetas que salen de pantalla: contando el DOM en cada vuelta el total subía y bajaba (15 → 16 → 15) y se exportaban 15 partidas de cientos.
-- Botón de cancelar, que informa de lo recolectado hasta ese momento.
+- First version: a popup with one button, window scrolling, and a search for PGN inside each game's HTML.
+- The HTML is replaced by the **API** (`api.worldchess.com/api/online/gaming/{board_id}/`): the PGN is built from `moves[].san` and the result is inferred from `game_end_reason` and `ms_left`. A fallback for the `board_id` is added: if the link's id does not work, the real one is pulled from the game page's HTML.
+- Scrolling moves from the window to the **list's own container**, which is what triggers the next batch, and is scoped to the profile's list so unrelated carousels are not dragged in.
+- **Ids accumulate in a `Set`.** The list is virtualised and the DOM unmounts cards that scroll out of view: counting the DOM each round made the total go up and down (15 -> 16 -> 15) and 15 games out of hundreds got exported.
+- A cancel button, which reports what had been collected so far.

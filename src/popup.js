@@ -21,9 +21,26 @@ function setProgress(current, total) {
   bar.style.width = pct + '%';
 }
 
-function slugifyProfile(url) {
-  const m = url.match(/profile\/(\d+)/);
-  return m ? `worldchess_${m[1]}` : 'worldchess_partidas';
+// El id del perfil propio lo escribe setup.sh en config.js. Sin eso la
+// extensión no exporta nada: evita que, por descuido, se raspe el perfil de
+// otra persona que esté abierto en la pestaña.
+const PROFILE_ID = String((typeof window !== 'undefined' && window.WC_PROFILE_ID) || '').trim();
+
+function profileIdFromUrl(url) {
+  const m = (url || '').match(/worldchess\.com\/profile\/(\d+)/);
+  return m ? m[1] : null;
+}
+
+function pgnFilenameBase() {
+  return PROFILE_ID ? `worldchess_${PROFILE_ID}` : 'worldchess_partidas';
+}
+
+if (!PROFILE_ID) {
+  setStatus(
+    'Falta configurar tu id de perfil.\n' +
+      'Descomprime el zip, corre ./setup.sh TU_ID y recarga la extensión en chrome://extensions.'
+  );
+  startBtn.disabled = true;
 }
 
 async function getActiveTab() {
@@ -47,10 +64,23 @@ startBtn.addEventListener('click', async () => {
   bar.style.width = '0%';
   exportStartTime = null;
 
-  const tab = await getActiveTab();
+  if (!PROFILE_ID) return;
 
-  if (!tab || !tab.url || !tab.url.includes('worldchess.com/profile/')) {
-    setStatus('Abre primero un perfil de worldchess.com (ej: worldchess.com/profile/492644/games) y vuelve a intentar.');
+  const tab = await getActiveTab();
+  const openId = profileIdFromUrl(tab && tab.url);
+
+  if (!openId) {
+    setStatus(
+      `Abre primero tu perfil de worldchess.com (worldchess.com/profile/${PROFILE_ID}/games) y vuelve a intentar.`
+    );
+    return;
+  }
+
+  if (openId !== PROFILE_ID) {
+    setStatus(
+      `Esta extensión está configurada para el perfil ${PROFILE_ID}, pero la pestaña abierta es el perfil ${openId}.\n` +
+        'Solo exporta tu propio perfil. Si cambiaste de cuenta, corre ./setup.sh con el id nuevo.'
+    );
     return;
   }
 
@@ -110,10 +140,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   } else if (msg.type === 'WC_DONE') {
     setStatus(`¡Listo! ${msg.successCount} de ${msg.total} partidas exportadas. Descargando archivo...`);
     setProgress(msg.total, msg.total);
-    getActiveTab().then((tab) => {
-      const base = slugifyProfile(tab ? tab.url : '');
-      downloadPgn(msg.pgn, base);
-    });
+    downloadPgn(msg.pgn, pgnFilenameBase());
     resetButtons();
   } else if (msg.type === 'WC_ERROR') {
     setStatus('Error: ' + msg.text);

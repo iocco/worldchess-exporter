@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WorldChess PGN Exporter",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Exporta a un archivo .pgn todas las partidas de un perfil de worldchess.com",
   "action": {
     "default_popup": "popup.html"

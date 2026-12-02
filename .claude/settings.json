@@ -1,9 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(node scripts/validar.mjs)",
-      "Bash(node scripts/notas-release.mjs:*)",
-      "Bash(bash scripts/empaquetar.sh)",
+      "Bash(node scripts/validate.mjs)",
+      "Bash(node scripts/release-notes.mjs:*)",
+      "Bash(bash scripts/package.sh)",
+      "Bash(bash setup.sh:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

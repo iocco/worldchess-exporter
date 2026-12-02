@@ -1,10 +1,11 @@
 name: Release
 
-# Dos formas de lanzar una versión, las dos sin terminal:
+# Two ways to cut a release, neither of which needs a terminal:
 #
-#  · Desde la web: pestaña Actions → Release → "Run workflow". Toma la versión
-#    de src/manifest.json, crea la etiqueta y publica la release con el zip.
-#  · Empujando una etiqueta vX.Y.Z (si algún día trabajas desde un computador).
+#  . From the web: Actions tab -> Release -> "Run workflow". It takes the
+#    version from src/manifest.json, creates the tag and publishes the release
+#    with the zip attached.
+#  . By pushing a vX.Y.Z tag (if you ever work from a computer).
 on:
   push:
     tags: ['v*']
@@ -14,7 +15,7 @@ permissions:
   contents: write
 
 jobs:
-  publicar:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,38 +24,38 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Validar antes de publicar
-        run: node scripts/validar.mjs
+      - name: Validate before publishing
+        run: node scripts/validate.mjs
 
-      - name: Averiguar la versión
+      - name: Work out the version
         id: v
         run: |
           manifest="v$(node -p "require('./src/manifest.json').version")"
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            etiqueta="${GITHUB_REF_NAME}"
-            if [ "$etiqueta" != "$manifest" ]; then
-              echo "::error::La etiqueta $etiqueta no coincide con la versión del manifest ($manifest). Sube la versión en src/manifest.json o corrige la etiqueta."
+            tag="${GITHUB_REF_NAME}"
+            if [ "$tag" != "$manifest" ]; then
+              echo "::error::Tag $tag does not match the manifest version ($manifest). Bump src/manifest.json or fix the tag."
               exit 1
             fi
           else
-            etiqueta="$manifest"
+            tag="$manifest"
           fi
-          echo "etiqueta=$etiqueta" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Empaquetar
-        run: bash scripts/empaquetar.sh
+      - name: Package
+        run: bash scripts/package.sh
 
-      - name: Publicar la release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          etiqueta="${{ steps.v.outputs.etiqueta }}"
-          if gh release view "$etiqueta" >/dev/null 2>&1; then
-            echo "::error::La release $etiqueta ya existe. Sube la versión en src/manifest.json y en CHANGELOG.md."
+          tag="${{ steps.v.outputs.tag }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists. Bump the version in src/manifest.json and CHANGELOG.md."
             exit 1
           fi
-          notas="$(node scripts/notas-release.mjs "$etiqueta" || true)"
-          gh release create "$etiqueta" dist/*.zip \
-            --title "$etiqueta" \
-            --notes "${notas:-Ver CHANGELOG.md}" \
+          notes="$(node scripts/release-notes.mjs "$tag" || true)"
+          gh release create "$tag" dist/*.zip \
+            --title "$tag" \
+            --notes "${notes:-See CHANGELOG.md}" \
             --target "${GITHUB_SHA}"

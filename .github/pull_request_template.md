@@ -1,17 +1,18 @@
-## Qué cambia
+## What changes
 
-<!-- Qué problema arregla, no solo qué toca. Si viene de un fallo concreto, descríbelo. -->
+<!-- Which problem it fixes, not just what it touches. If it comes from a concrete failure, describe it. -->
 
-## Comprobado a mano
+## Tested by hand
 
-Las pruebas automáticas no cubren el comportamiento real (depende del DOM y de la API de WorldChess con sesión), así que hace falta decir qué se probó de verdad:
+The automated checks do not cover real behaviour (it depends on the DOM and the WorldChess API with a session), so say what was actually tested:
 
-- [ ] Probado en un perfil real · partidas detectadas: ___ · exportadas: ___
-- [ ] El PGN abre sin errores en un visor (Lichess, SCID, ChessBase)
-- [ ] Sin errores `429` en el log
-- [ ] Versión subida en `src/manifest.json`
-- [ ] Anotado en `CHANGELOG.md`
+- [ ] Tried on a real profile . games detected: ___ . exported: ___
+- [ ] The PGN opens without errors in a viewer (Lichess, SCID, ChessBase)
+- [ ] No `429` errors in the log
+- [ ] Version bumped in `src/manifest.json`
+- [ ] Written down in `CHANGELOG.md`
+- [ ] `src/config.js` still committed empty
 
-## Log del popup
+## Popup log
 
-<!-- Pega aquí el log si el cambio toca el scroll o la descarga. -->
+<!-- Paste it if the change touches scrolling or the download. -->

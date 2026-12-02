@@ -1,70 +1,81 @@
 # WorldChess PGN Exporter
 
-Extensión de Chrome que exporta a un único fichero `.pgn` todas las partidas de un perfil de [worldchess.com](https://worldchess.com).
+A Chrome extension that exports every game of a [worldchess.com](https://worldchess.com) profile into a single `.pgn` file.
 
-Se abre el perfil, se pulsa un botón y al final del proceso el navegador descarga un `.pgn` con todo, listo para abrir en ChessBase, Lichess, SCID o lo que uses para analizar.
+Open your profile, press one button, and the browser downloads a `.pgn` with everything in it, ready to open in ChessBase, Lichess, SCID or whatever you use to analyse.
 
-## Instalación
+The interface is in Spanish — it was built as a personal tool. Everything around the code (this file, `CLAUDE.md`, the changelog) is in English.
 
-No está en la Chrome Web Store: se instala descomprimida.
+## Install
 
-1. Descarga el zip de la [última release](../../releases/latest) y descomprímelo (o clona el repo).
-2. Abre `chrome://extensions`.
-3. Activa **Modo de desarrollador**, arriba a la derecha.
-4. Pulsa **Cargar descomprimida** y elige la carpeta **`src`**.
+It is not on the Chrome Web Store, so it gets loaded unpacked.
 
-Para actualizar: descarga la versión nueva y pulsa el botón de recargar en la tarjeta de la extensión.
+1. Download the zip from the [latest release](../../releases/latest) and unzip it (or clone this repository).
+2. **Run the setup script and give it your profile id.** From the folder you just unzipped:
 
-## Uso
+   ```bash
+   ./setup.sh 123456
+   ```
 
-1. Entra a tu perfil de partidas, por ejemplo `https://worldchess.com/profile/492644/games`, con la sesión iniciada.
-2. Abre el popup de la extensión y pulsa **Exportar partidas a PGN**.
-3. Déjalo correr. Son dos fases y el popup va informando de las dos:
-   - **Recolección**: hace scroll por el listado hasta juntar todas las partidas. Con un perfil de ~2000 partidas son varios minutos.
-   - **Descarga**: pide cada partida y arma el PGN, con seis descargas en paralelo y una estimación de tiempo restante.
-4. Al terminar se descarga el `.pgn`.
+   `123456` is the number in your own profile URL: `worldchess.com/profile/123456/games`. Run it with no argument and it asks for the id. From a clone of the repository, run `./setup.sh` at the root instead.
 
-Se puede cancelar a media marcha; el popup dice cuántas partidas llevaba.
+   **This step is not optional.** The extension refuses to export until it is done: the configured id is the only profile it will ever touch, so somebody else's profile cannot be exported by accident just because it happens to be the open tab. (No bash? Edit `config.js` by hand and put your id in `window.WC_PROFILE_ID`.)
+3. Open `chrome://extensions`.
+4. Turn on **Developer mode**, top right.
+5. Press **Load unpacked** and pick the folder that contains `manifest.json` — the folder you unzipped, or **`src`** in a clone.
 
-**No cierres la pestaña del perfil** mientras corre. El popup sí se puede cerrar, pero entonces dejas de ver el progreso.
+To update: download the new version, run `./setup.sh` again (a fresh zip ships with an empty id), and press the reload button on the extension's card.
 
-### Si no salen todas las partidas
+## Use
 
-El listado de WorldChess está virtualizado y es sensible a la velocidad de la red. Si el total que exporta se queda corto:
+1. Open your games page, `https://worldchess.com/profile/<your-id>/games`, signed in.
+2. Open the extension popup and press **Exportar partidas a PGN**.
+3. Let it run. There are two phases and the popup reports both:
+   - **Collection**: it scrolls the list until it has gathered every game. On a profile with ~2000 games this takes several minutes.
+   - **Download**: it fetches each game and builds the PGN, six downloads in parallel, with an estimate of the time left.
+4. When it finishes, the `.pgn` downloads.
 
-1. Abre el log del popup y fíjate **en qué número se estanca** y cuántas vueltas de scroll alcanzó.
-2. Mira si el `scrollTop` seguía avanzando o se quedó clavado.
-3. Abre un issue con el log pegado.
+You can cancel halfway; the popup says how many games it had.
 
-Si aparecen errores `429` en el log, el sitio está limitando las peticiones: hay que bajar la concurrencia.
+**Do not close the profile tab** while it runs. Closing the popup is fine, but then you stop seeing progress.
 
-## Qué exporta
+### If it does not export every game
 
-Un PGN por partida, concatenados en el orden en que se encontraron (del más reciente hacia atrás, como los muestra el perfil). Las jugadas salen de la API de WorldChess en SAN; el resultado se deduce del motivo de fin de partida y del tiempo restante de cada jugador.
+The WorldChess list is virtualised and sensitive to network speed. If the total it exports falls short:
 
-## Desarrollo
+1. Open the popup log and note **the number it stalls at** and how many scroll rounds it got through.
+2. Check whether `scrollTop` was still moving or stuck.
+3. Open an issue with the log pasted in.
 
-JavaScript plano, Manifest V3, sin dependencias ni paso de compilación.
+If `429` errors show up in the log the site is rate-limiting, and the download concurrency needs to come down.
+
+## What it exports
+
+One PGN per game, concatenated in the order they were found (most recent first, the way the profile lists them). Moves come from the WorldChess API in SAN; the result is inferred from the game-end reason and each player's remaining time.
+
+## Development
+
+Plain JavaScript, Manifest V3, no dependencies and no build step.
 
 ```bash
-node scripts/validar.mjs      # manifest, ficheros referenciados y sintaxis
-bash scripts/empaquetar.sh    # genera dist/worldchess-exporter-vX.Y.Z.zip
+node scripts/validate.mjs   # manifest, referenced files, committed profile id, syntax
+bash scripts/package.sh     # builds dist/worldchess-exporter-vX.Y.Z.zip
 ```
 
-Para publicar una versión: sube el número en `src/manifest.json`, anótala en `CHANGELOG.md`, y empuja la etiqueta.
+To cut a release: bump the version in `src/manifest.json`, write it down in `CHANGELOG.md`, and push the tag.
 
 ```bash
-git tag v1.6.1 && git push origin v1.6.1
+git tag v1.7.0 && git push origin v1.7.0
 ```
 
-La acción de release genera el zip y lo cuelga de la release automáticamente.
+The release workflow builds the zip and attaches it to the release. It can also be started from the **Actions** tab (**Release** -> **Run workflow**), which needs no terminal at all.
 
-Si trabajas el repo con Claude Code, [`CLAUDE.md`](CLAUDE.md) tiene la arquitectura, las decisiones de diseño con su porqué y las reglas del repo.
+If you work on this repository with Claude Code, [`CLAUDE.md`](CLAUDE.md) has the architecture, the design decisions with the reason behind each one, and the repository's rules.
 
-## Aviso
+## Notice
 
-Herramienta personal para exportar **tus propias** partidas usando tu propia sesión del navegador. No tiene relación con WorldChess ni está respaldada por ellos. Hace las peticiones a un ritmo moderado y en paralelo limitado, pero úsala con cabeza: no está pensada para raspar perfiles de terceros en volumen.
+A personal tool for exporting **your own** games using your own browser session. Not affiliated with or endorsed by WorldChess. It paces its requests and limits how many run in parallel, but use it sensibly: it is not meant for scraping other people's profiles in bulk — and by design it will not, since it only exports the profile id you configured.
 
-## Licencia
+## Licence
 
-MIT. Ver [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

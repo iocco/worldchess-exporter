@@ -1,0 +1,38 @@
+name: Validate
+
+# Runs on every change so nothing depends on having Node installed locally:
+# everything that can be checked cold (well-formed manifest, referenced files
+# present, syntax, no committed profile id, version written down in the
+# changelog) is checked here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate the extension
+        run: node scripts/validate.mjs
+
+      - name: Read the manifest version
+        id: v
+        run: echo "version=$(node -p "require('./src/manifest.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Package
+        run: bash scripts/package.sh
+
+      - name: Upload the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: worldchess-exporter-v${{ steps.v.outputs.version }}
+          path: dist/*.zip
+          if-no-files-found: error
