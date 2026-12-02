@@ -7,7 +7,7 @@ Herramienta de uso personal: exporta las partidas del propio usuario desde su se
 ## Cómo funciona, de arriba abajo
 
 1. El usuario abre `https://worldchess.com/profile/<id>/games` con su sesión y pulsa el botón del popup.
-2. `popup.js` inyecta y ejecuta `content.js` en la pestaña activa (`chrome.scripting`).
+2. `popup.js` inyecta `content.js` en la pestaña activa (`chrome.scripting`) y le manda `WC_START_EXPORT`.
 3. `content.js` hace dos fases:
    - **Recolección**: scroll automático del listado acumulando ids de partida.
    - **Descarga**: por cada id, pega a la API de WorldChess y arma el PGN.
@@ -16,9 +16,11 @@ Herramienta de uso personal: exporta las partidas del propio usuario desde su se
 
 ### Mensajes entre content y popup
 
-`WC_LOG`, `WC_FOUND_GAMES`, `WC_PROGRESS`, `WC_DONE`, `WC_NO_GAMES`, `WC_ERROR`, `WC_CANCELLED`.
+Del popup al content: `WC_START_EXPORT`, `WC_CANCEL_EXPORT`. Del content al popup: `WC_LOG`, `WC_FOUND_GAMES`, `WC_PROGRESS`, `WC_DONE`, `WC_NO_GAMES`, `WC_ERROR`, `WC_CANCELLED`.
 
 El popup es la única interfaz: no hay service worker con estado. Si el popup se cierra a media exportación se pierden los mensajes, pero el `content.js` sigue corriendo en la página.
+
+**`content.js` se protege de la doble inyección** con `window.__wcExporterInjected`: cada vez que se pulsa el botón, `popup.js` vuelve a inyectar el fichero, y sin esa guarda se registraría otro `onMessage` por cada pulsación — un `WC_START_EXPORT` dispararía varias exportaciones en paralelo sobre la misma página. Por eso los listeners se registran una sola vez y el estado (`cancelRequested`) se reinicia al recibir el mensaje de arranque, no al inyectar.
 
 ## Decisiones de diseño y por qué
 
